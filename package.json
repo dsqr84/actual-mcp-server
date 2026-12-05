@@ -97,5 +97,15 @@
     "finance",
     "ai"
   ],
-  "author": "agigante80"
+  "author": "agigante80",
+  "overrides": {
+    "mcp-auth": {
+      "zod": "$zod"
+    }
+  },
+  "comments": {
+    "security-overrides": {
+      "mcp-auth > zod": "mcp-auth@0.2.0 pins zod 3.x, affected by the zod memory-exhaustion advisory (fixed in 4.6.6, no patched 3.x). The fix upstream is mcp-auth 1.0, which needs @modelcontextprotocol/server 2.x (we are on sdk 1.x). mcp-auth uses only z.object/string/array/optional, unchanged in zod 4. Remove when mcp-auth is upgraded or dropped."
+    }
+  }
 }
