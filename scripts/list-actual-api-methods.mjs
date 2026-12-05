@@ -109,7 +109,43 @@ export const INTERNAL_METHODS = new Set([
   'loadBudget',
   'downloadBudget',
   'runImport',
+  // Whole-budget zip import/export (26.10): binary payloads that do not fit a
+  // JSON tool call, and import replaces the loaded budget under the pool.
+  'importBudget',
+  'exportBudget',
 ]);
+
+// Known gaps: user-facing methods that are reviewed but not yet wrapped. Each
+// carries the reason it waits. Reported in their own bucket so the genuine-gaps
+// check keeps failing on any NEW method nobody has looked at. When a tool ships
+// for one, move it to API_TO_TOOL; listing it in both is a stale-deferral error.
+export const DEFERRED_METHODS = {
+  // 26.10 account groups: planned tools (actual_account_groups_*)
+  getAccountGroups: 'planned: account group tools',
+  createAccountGroup: 'planned: account group tools',
+  updateAccountGroup: 'planned: account group tools',
+  deleteAccountGroup: 'planned: account group tools',
+  // 26.10
+  mergeTransactions: 'planned: duplicate cleanup tool',
+  getPreferences: 'planned: read-only preferences tool',
+  setPreference: 'undecided: writes budget-wide display settings',
+  // 26.12
+  applyCategoryTemplate: 'planned: category template tools',
+  getCategoryTemplateAmount: 'planned: category template tools',
+  getScheduleDates: 'planned: upcoming schedule dates tool',
+  // 26.12 dashboards: low value for an assistant, revisit on demand
+  getDashboardPages: 'low priority: dashboard layout',
+  getDashboardWidgets: 'low priority: dashboard layout',
+  createDashboardPage: 'low priority: dashboard layout',
+  renameDashboardPage: 'low priority: dashboard layout',
+  deleteDashboardPage: 'low priority: dashboard layout',
+  resetDashboard: 'low priority: dashboard layout',
+  updateDashboard: 'low priority: dashboard layout',
+  addDashboardWidget: 'low priority: dashboard layout',
+  updateDashboardWidget: 'low priority: dashboard layout',
+  removeDashboardWidget: 'low priority: dashboard layout',
+  copyDashboardWidget: 'low priority: dashboard layout',
+};
 
 /**
  * Classify every API method into covered / internal / genuine gap, and check
@@ -127,10 +163,12 @@ export function analyzeCoverage(opts = {}) {
 
   const covered = [];   // { method, tool }
   const internal = [];  // method
+  const deferred = [];  // { method, reason }
   const gaps = [];      // method
   for (const method of apiMethods) {
     if (API_TO_TOOL[method]) covered.push({ method, tool: API_TO_TOOL[method] });
     else if (INTERNAL_METHODS.has(method)) internal.push(method);
+    else if (DEFERRED_METHODS[method]) deferred.push({ method, reason: DEFERRED_METHODS[method] });
     else gaps.push(method);
   }
 
@@ -139,7 +177,11 @@ export function analyzeCoverage(opts = {}) {
     .filter(([, tool]) => !implementedSet.has(tool))
     .map(([method, tool]) => ({ method, tool }));
 
-  return { apiMethods, implementedTools, covered, internal, gaps, mappingErrors };
+  // A deferral is stale once the method is mapped to a tool or classed internal.
+  const staleDeferrals = Object.keys(DEFERRED_METHODS)
+    .filter(m => API_TO_TOOL[m] || INTERNAL_METHODS.has(m));
+
+  return { apiMethods, implementedTools, covered, internal, deferred, gaps, mappingErrors, staleDeferrals };
 }
 
 // ---- CLI report (only when run directly) -----------------------------------
@@ -147,7 +189,7 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const ActualApi = await import('@actual-app/api');
   const apiMethods = Object.keys(ActualApi).filter(k => typeof ActualApi[k] === 'function');
-  const { implementedTools, covered, internal, gaps, mappingErrors } = analyzeCoverage({ apiMethodsOverride: apiMethods });
+  const { implementedTools, covered, internal, deferred, gaps, mappingErrors, staleDeferrals } = analyzeCoverage({ apiMethodsOverride: apiMethods });
 
   console.log('=== API Coverage Audit ===\n');
   console.log(`Implemented tools (from IMPLEMENTED_TOOLS): ${implementedTools.length}`);
@@ -159,6 +201,9 @@ if (isMain) {
   console.log(`\nIntentionally internal (${internal.length}):`);
   internal.forEach(m => console.log(`   ${m}`));
 
+  console.log(`\nDeferred, known gaps (${deferred.length}):`);
+  deferred.forEach(({ method, reason }) => console.log(`   ${method}: ${reason}`));
+
   console.log(`\nGenuine gaps (${gaps.length}):`);
   if (gaps.length === 0) console.log('   (none: every user-facing API method maps to a tool)');
   else gaps.forEach(m => console.log(`   ${m}`));
@@ -168,9 +213,14 @@ if (isMain) {
     mappingErrors.forEach(({ method, tool }) => console.log(`   ${method} -> ${tool} (MISSING)`));
   }
 
+  if (staleDeferrals.length > 0) {
+    console.log(`\nStale deferrals (mapped or internal, remove from DEFERRED_METHODS) (${staleDeferrals.length}):`);
+    staleDeferrals.forEach(m => console.log(`   ${m}`));
+  }
+
   console.log('\n=== Summary ===');
-  console.log(`   Covered: ${covered.length} | Internal: ${internal.length} | Gaps: ${gaps.length} | Mapping errors: ${mappingErrors.length}`);
-  if (mappingErrors.length > 0 || gaps.length > 0) {
+  console.log(`   Covered: ${covered.length} | Internal: ${internal.length} | Deferred: ${deferred.length} | Gaps: ${gaps.length} | Mapping errors: ${mappingErrors.length}`);
+  if (mappingErrors.length > 0 || gaps.length > 0 || staleDeferrals.length > 0) {
     console.log('\nNote: gaps or mapping errors found. Add a tool or update the map in this script.');
   }
 }

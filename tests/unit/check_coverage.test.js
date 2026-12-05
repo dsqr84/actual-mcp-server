@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { analyzeCoverage, readImplementedTools, API_TO_TOOL, INTERNAL_METHODS } =
+const { analyzeCoverage, readImplementedTools, API_TO_TOOL, INTERNAL_METHODS, DEFERRED_METHODS } =
   await import('../../scripts/list-actual-api-methods.mjs');
 const ActualApi = await import('@actual-app/api');
 
@@ -46,9 +46,16 @@ console.log('\n[registry sourcing]');
 // (b)-(e) classify the real API surface.
 console.log('\n[coverage analysis: real API surface]');
 {
-  const { covered, internal, gaps, mappingErrors } = analyzeCoverage({ apiMethodsOverride: realMethods });
+  const { covered, internal, deferred, gaps, mappingErrors, staleDeferrals } = analyzeCoverage({ apiMethodsOverride: realMethods });
   assert(mappingErrors.length === 0,
     `no mapping errors (every mapped tool exists in IMPLEMENTED_TOOLS); got ${JSON.stringify(mappingErrors)}`);
+  assert(staleDeferrals.length === 0,
+    `no stale deferrals (a deferred method is neither mapped nor internal); got ${JSON.stringify(staleDeferrals)}`);
+  const unknownDeferrals = Object.keys(DEFERRED_METHODS).filter(m => !realMethods.includes(m));
+  assert(unknownDeferrals.length === 0,
+    `every deferred method exists in the installed API; got ${JSON.stringify(unknownDeferrals)}`);
+  assert(deferred.every(d => !gaps.includes(d.method)),
+    'deferred methods never appear in the gaps bucket');
   assert(gaps.length === 0,
     `genuine-gaps bucket is empty against the current API; got ${JSON.stringify(gaps)}`);
   assert(covered.some(c => c.method === 'getSchedules' && c.tool === 'actual_schedules_get'),
@@ -66,6 +73,19 @@ console.log('\n[synthetic gap detection]');
   const { gaps } = analyzeCoverage({ apiMethodsOverride: [...realMethods, SYNTH] });
   assert(gaps.includes(SYNTH), 'a synthetic uncovered method appears in the gaps bucket');
   assert(!gaps.includes('getAccounts'), 'a covered method does not leak into gaps when a synthetic gap is present');
+}
+
+// a deferral that has since been mapped to a tool is reported as stale.
+console.log('\n[stale deferral detection]');
+{
+  const deferredMethod = Object.keys(DEFERRED_METHODS)[0];
+  API_TO_TOOL[deferredMethod] = 'actual_accounts_get';
+  try {
+    const { staleDeferrals } = analyzeCoverage({ apiMethodsOverride: realMethods });
+    assert(staleDeferrals.includes(deferredMethod), `a deferred method that gets mapped (${deferredMethod}) is flagged stale`);
+  } finally {
+    delete API_TO_TOOL[deferredMethod];
+  }
 }
 
 // mapping-integrity check actually fires when the registry lacks a mapped tool.

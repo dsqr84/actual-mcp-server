@@ -106,11 +106,12 @@ function walk(node, path, root, offenders, seen, depth) {
   if (node.type === 'array') {
     // Presence of the `prefixItems` KEY (not its length) marks a tuple. An empty tuple
     // (`prefixItems: []`) is a valid, constructible `[]` and must not be flagged. A tuple may
-    // ALSO carry `items` as its rest-element schema, which must still be walked.
+    // ALSO carry `items` as its rest-element schema, which must still be walked. `items: false`
+    // (emitted by zod >= 4.6 for a closed tuple) means "no rest element" and is fully typed.
     const isTuple = Array.isArray(node.prefixItems);
     if (isTuple) {
       node.prefixItems.forEach((sub, i) => walk(sub, `${path}.prefixItems[${i}]`, root, offenders, seen, depth + 1));
-      if (node.items !== undefined) walk(node.items, `${path}.items`, root, offenders, seen, depth + 1); // rest element
+      if (node.items !== undefined && node.items !== false) walk(node.items, `${path}.items`, root, offenders, seen, depth + 1); // rest element
     } else if (node.items !== undefined) {
       walk(node.items, `${path}.items`, root, offenders, seen, depth + 1);   // isShapeless handles {} / non-object
     } else {
