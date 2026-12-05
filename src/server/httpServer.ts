@@ -78,7 +78,9 @@ export async function startHttpServer(
       // code_challenge_methods_supported in its discovery document.
       // JWKS URI is discovered from the OIDC discovery document so that any IdP
       // (Authentik, Keycloak, Auth0, Casdoor, etc.) works regardless of path conventions.
-      const discoveryUrl = `${config.OIDC_ISSUER}/.well-known/openid-configuration`;
+      // Authentik issuers end in '/'; strip it here only, so the URL has no '//'.
+      // The issuer itself keeps its slash: it must match the token's iss claim.
+      const discoveryUrl = `${config.OIDC_ISSUER!.replace(/\/+$/, '')}/.well-known/openid-configuration`;
       const discoveryRes = await fetch(discoveryUrl);
       if (!discoveryRes.ok) {
         throw new Error(`[OIDC] Failed to fetch discovery document from ${discoveryUrl}: ${discoveryRes.status}`);

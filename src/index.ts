@@ -380,7 +380,10 @@ export {};
   }
 
   main().catch((err) => {
-    logger.error('Failed to start Actual MCP bridge:', err.message || String(err));
+    // %s, not a second argument: winston spreads a bare string into
+    // character-indexed metadata ({"0":"[","1":"O",...}), which made the
+    // startup failure unreadable in the JSON logs.
+    logger.error('Failed to start Actual MCP bridge: %s', err?.message || String(err));
     process.exit(1);
   });
 })();
