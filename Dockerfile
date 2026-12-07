@@ -15,6 +15,10 @@ ENV VERSION=${VERSION}
 # Runtime tools for the PUID/PGID entrypoint (#227): su-exec drops privileges,
 # shadow gives usermod/groupmod, tini is the init that reaps and forwards signals.
 RUN apk add --no-cache su-exec shadow tini
+# The runtime only runs `node dist/src/index.js`; it never calls npm. The npm
+# bundled with node:22-alpine carried every remaining HIGH/CRITICAL finding in
+# the image (tar, cross-spawn, pacote, ...; Trivy 2026-12-07, Z800-63), so drop it.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
