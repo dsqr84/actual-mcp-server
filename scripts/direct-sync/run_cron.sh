@@ -20,9 +20,12 @@ TELEGRAM_API_KEY=$(grep -E '^TELEGRAM_API_KEY=' /home/dan/dev/personal/telegram-
 CHAT_ID="-4625874053" # home group
 
 send_telegram() {
-    curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_API_KEY}/sendMessage" \
+    local state=sent
+    curl -sf -X POST "https://api.telegram.org/bot${TELEGRAM_API_KEY}/sendMessage" \
         --data-urlencode "chat_id=${CHAT_ID}" \
-        --data-urlencode "text=$1" > /dev/null
+        --data-urlencode "text=$1" > /dev/null || state=failed
+    # Keep a copy for the z800 dashboard; it must never stop the sync.
+    timeout 5 python3 /home/dan/dev/system/z800-management/scripts/message_log.py "$state" "$1" >/dev/null 2>&1 || true
 }
 
 OUTPUT=$(docker exec -w /app actual-mcp-prod node scripts/direct-sync/bank-sync-direct.mjs --no-file-log 2>&1)
